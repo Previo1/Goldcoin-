@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Gold Coin Mining</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #121212;
+            color: #fff;
+            text-align: center;
+            padding: 20px;
+        }
+        .logo {
+            width: 100px;
+            margin: 15px auto;
+            display: block;
+        }
+        #mineBtn {
+            background: gold;
+            color: black;
+            padding: 15px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            cursor: pointer;
+            margin: 10px;
+        }
+        #mineBtn:hover { background: orange; }
+        #autoMiningBtn, #viewBlockchainBtn, #leaderboardBtn {
+            margin: 10px;
+            padding: 10px 20px;
+            background: #333;
+            color: white;
+            border-radius: 5px;
+            border: none;
+            cursor: pointer;
+        }
+        #autoMiningBtn:hover, #viewBlockchainBtn:hover, #leaderboardBtn:hover { background: #444; }
+        #joinTelegramBtn {
+            display: inline-block;
+            margin: 10px;
+            padding: 10px 20px;
+            background: #0088cc;
+            color: white;
+            border-radius: 5px;
+            text-decoration: none;
+            font-weight: bold;
+        }
+        #joinTelegramBtn:hover { background: #0077b5; }
+        #referral {
+            margin: 20px;
+            padding: 10px;
+            background: #222;
+            border-radius: 8px;
+        }
+        input {
+            padding: 5px;
+            margin: 5px;
+            border-radius: 5px;
+            border: 1px solid #444;
+        }
+        #autoMiningStatus {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #0f0;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 1000;
+            overflow-y: auto;
+        }
+        .modal-content {
+            background: #1e1e1e;
+            margin: 5% auto;
+            padding: 20px;
+            border-radius: 10px;
+            width: 90%;
+            max-width: 600px;
+            color: white;
+        }
+        .close-btn {
+            background: red;
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            cursor: pointer;
+            border-radius: 5px;
+            float: right;
+        }
+        .block, .leaderboard-item {
+            border: 1px solid #555;
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 8px;
+            background: #2a2a2a;
+            text-align: left;
+        }
+        .progress-container {
+            background: #333;
+            border-radius: 8px;
+            margin: 10px auto;
+            width: 90%;
+            height: 20px;
+        }
+        .progress-bar {
+            height: 20px;
+            background: gold;
+            border-radius: 8px;
+            width: 0%;
+            transition: width 0.5s;
+        }
+    </style>
+</head>
+<body>
+
+    <img src="gold-coin.png" alt="Gold Coin Logo" class="logo">
+
+    <h1>⛏ Gold Coin Miner</h1>
+    <p id="balance">Balance: 0 Gold Coins</p>
+    <p id="status">Ready to mine...</p>
+
+    <button id="mineBtn">Mine Block</button>
+    <div>
+        <button id="autoMiningBtn">Start Auto Mining</button>
+        <button id="viewBlockchainBtn">📜 View Blockchain</button>
+        <button id="leaderboardBtn">🏆 Leaderboard</button>
+        <p id="autoMiningStatus">Auto Mining: OFF</p>
+    </div>
+
+    <a id="joinTelegramBtn" href="https://t.me/goldcoinmining" target="_blank">📢 Join Telegram Channel</a>
+
+    <div id="referral">
+        <h3>🎁 Referral Bonus</h3>
+        <p>Your Referral Link:</p>
+        <input type="text" id="refLink" readonly>
+        <p>Progress to Next Milestone:</p>
+        <div class="progress-container"><div class="progress-bar" id="progressBar"></div></div>
+        <p id="progressText">0 / 5 Referrals</p>
+        <p>Referral Code:</p>
+        <input type="text" id="refInput" placeholder="Enter code">
+        <button onclick="applyReferral()">Apply</button>
+        <p id="refMsg"></p>
+    </div>
+
+    <div id="blockchainModal" class="modal">
+        <div class="modal-content">
+            <button class="close-btn" id="closeModal">X</button>
+            <h2>Blockchain Data</h2>
+            <div id="chain"></div>
+        </div>
+    </div>
+
+    <div id="leaderboardModal" class="modal">
+        <div class="modal-content">
+            <button class="close-btn" id="closeLeaderboard">X</button>
+            <h2>🏆 Leaderboard</h2>
+            <div id="leaderboard"></div>
+        </div>
+    </div>
+
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+    window.Telegram.WebApp.ready();
+
+    let blockchain = JSON.parse(localStorage.getItem("blockchain")) || [
+        { index: 0, timestamp: new Date().toISOString(), previousHash: "0", hash: "GENESIS_HASH", transactions: ["Genesis Reward 100 Gold Coins"], nonce: 0 }
+    ];
+
+    let balance = parseInt(localStorage.getItem("balance")) || 100;
+    let referrals = parseInt(localStorage.getItem("referrals")) || 0;
+    let nonce = 0;
+    let autoMining = false;
+    let autoMiningInterval = null;
+    const milestones = [5, 10, 25, 50];
+
+    const balanceEl = document.getElementById("balance");
+    const statusEl = document.getElementById("status");
+    const refLinkEl = document.getElementById("refLink");
+    const refMsgEl = document.getElementById("refMsg");
+    const progressBar = document.getElementById("progressBar");
+    const progressText = document.getElementById("progressText");
+
+    const blockchainModal = document.getElementById("blockchainModal");
+    const leaderboardModal = document.getElementById("leaderboardModal");
+    const closeModal = document.getElementById("closeModal");
+    const closeLeaderboard = document.getElementById("closeLeaderboard");
+
+    const leaderboardEl = document.getElementById("leaderboard");
+
+    updateBalance();
+    updateProgress();
+
+    refLinkEl.value = `${window.location.origin}?ref=${Math.floor(Math.random()*100000)}`;
+
+    document.getElementById("mineBtn").onclick = mineBlock;
+    document.getElementById("autoMiningBtn").onclick = toggleAutoMining;
+    document.getElementById("viewBlockchainBtn").onclick = () => showModal(blockchainModal, renderBlockchain);
+    document.getElementById("leaderboardBtn").onclick = () => showModal(leaderboardModal, renderLeaderboard);
+
+    closeModal.onclick = () => blockchainModal.style.display = "none";
+    closeLeaderboard.onclick = () => leaderboardModal.style.display = "none";
+
+    function mineBlock() {
+        nonce++;
+        statusEl.innerText = `Mining... Nonce: ${nonce}`;
+        if (nonce % 50 === 0) {
+            const previousBlock = blockchain[blockchain.length - 1];
+            const newBlock = {
+                index: blockchain.length,
+                timestamp: new Date().toISOString(),
+                previousHash: previousBlock.hash,
+                hash: generateFakeHash(),
+                transactions: ["Mining Reward: 10 Gold Coins"],
+                nonce: nonce
+            };
+            blockchain.push(newBlock);
+            balance += 10;
+            saveData();
+            updateBalance();
+            statusEl.innerText = `✅ Block #${newBlock.index} mined! +10 Gold Coins`;
+        }
+    }
+
+    function toggleAutoMining() {
+        autoMining = !autoMining;
+        document.getElementById("autoMiningStatus").innerText = `Auto Mining: ${autoMining ? "ON" : "OFF"}`;
+        document.getElementById("autoMiningBtn").innerText = autoMining ? "Stop Auto Mining" : "Start Auto Mining";
+        if (autoMining) autoMiningInterval = setInterval(mineBlock, 500);
+        else clearInterval(autoMiningInterval);
+    }
+
+    function generateFakeHash() {
+        return Array.from({ length: 64 }, () => "abcdef0123456789"[Math.floor(Math.random() * 16)]).join("");
+    }
+
+    function applyReferral() {
+        referrals++;
+        balance += 20;
+        localStorage.setItem("referrals", referrals);
+        saveData();
+        updateBalance();
+        updateProgress();
+        refMsgEl.innerText = "Referral bonus applied! +20 Gold Coins";
+    }
+
+    function updateProgress() {
+        const nextMilestone = milestones.find(m => m > referrals) || milestones[milestones.length - 1];
+        const progress = Math.min((referrals / nextMilestone) * 100, 100);
+        progressBar.style.width = `${progress}%`;
+        progressText.innerText = `${referrals} / ${nextMilestone} Referrals`;
+    }
+
+    function renderBlockchain() {
+        const chainEl = document.getElementById("chain");
+        chainEl.innerHTML = "";
+        blockchain.slice().reverse().forEach(block => {
+            const div = document.createElement("div");
+            div.className = "block";
+            div.innerHTML = `
+                <strong>Block #${block.index}</strong><br>
+                Timestamp: ${block.timestamp}<br>
+                Prev: ${block.previousHash}<br>
+                Hash: ${block.hash}<br>
+                Transactions: ${block.transactions.join(", ")}<br>
+                Nonce: ${block.nonce}
+            `;
+            chainEl.appendChild(div);
+        });
+    }
+
+    function renderLeaderboard() {
+        leaderboardEl.innerHTML = "";
+        const leaderboardData = [
+            { user: "User1", coins: 1200 },
+            { user: "User2", coins: 900 },
+            { user: "You", coins: balance },
+            { user: "User4", coins: 700 }
+        ];
+        leaderboardData.forEach((u, i) => {
+            const div = document.createElement("div");
+            div.className = "leaderboard-item";
+            div.innerText = `${i + 1}. ${u.user} - ${u.coins} coins`;
+            leaderboardEl.appendChild(div);
+        });
+    }
+
+    function showModal(modal, renderFn) {
+        renderFn();
+        modal.style.display = "block";
+    }
+
+    function updateBalance() {
+        balanceEl.innerText = `Balance: ${balance} Gold Coins`;
+    }
+
+    function saveData() {
+        localStorage.setItem("blockchain", JSON.stringify(blockchain));
+        localStorage.setItem("balance", balance);
+    }
+</script>
+</body>
+</html>
